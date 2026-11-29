@@ -1,0 +1,134 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+}
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+}
+enum DeliveryStatus {
+  QUEUED
+  PROCESSING
+  ACCEPTED
+  DELIVERED
+  RETRY
+  FAILED
+  UNKNOWN
+  MOCK
+  UNCONFIGURED
+}
+model RoomType {
+  id        String @id @default(cuid())
+  name      String
+  slug      String @unique
+  basePrice Int
+  inventory Int?
+  maxOccupancy Int?
+  active    Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  items     BookingItem[]
+}
+enum CouponDiscountType {
+  PERCENTAGE
+  FIXED
+}
+model Coupon {
+  id            String @id @default(cuid())
+  code          String @unique
+  discountType  CouponDiscountType
+  discountValue Int
+  minSubtotal   BigInt @default(0)
+  maxDiscount   BigInt?
+  startsAt      DateTime
+  expiresAt     DateTime
+  usageLimit    Int?
+  usedCount     Int @default(0)
+  active        Boolean @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  bookings      Booking[]
+}
+model Booking {
+  couponId    String?
+  couponCode  String?
+  discount    BigInt @default(0)
+  coupon      Coupon? @relation(fields:[couponId],references:[id],onDelete:Restrict)
+  id          String @id
+  idempotency String @unique
+  payloadHash String
+  name        String
+  email       String
+  phone       String
+  checkIn     DateTime @db.Date
+  checkOut    DateTime @db.Date
+  nights      Int
+  adults      Int
+  children    Int
+  requests    String?
+  subtotal    BigInt
+  fee         BigInt
+  total       BigInt
+  status      BookingStatus
+  payment     PaymentStatus @default(UNPAID)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  items       BookingItem[]
+  logs        NotificationLog[]
+  @@index([status, checkIn, checkOut])
+  @@index([couponId])
+}
+model BookingItem {
+  bookingId String
+  roomId    String
+  roomName  String
+  quantity  Int
+  price     Int
+  lineTotal BigInt
+  booking   Booking @relation(fields:[bookingId],references:[id])
+  room      RoomType @relation(fields:[roomId],references:[id])
+  @@id([bookingId,roomId])
+  @@index([roomId])
+}
+model NotificationLog {
+  id          String @id @default(cuid())
+  bookingId   String
+  channel     NotificationChannel
+  kind        BookingStatus
+  recipient   String
+  status      DeliveryStatus @default(QUEUED)
+  attempts    Int @default(0)
+  providerId  String?
+  lastError   String?
+  nextAttempt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  booking     Booking @relation(fields:[bookingId],references:[id])
+  @@unique([bookingId, channel, kind])
+  @@index([status,nextAttempt])
+  @@index([channel,providerId])
+}
+model BookingSequence {
+  year  Int @id
+  value Int
+}
+model BookingRateLimit {
+  key     String
+  window  DateTime
+  count   Int @default(1)
+  @@id([key,window])
+  @@index([window])
+}
